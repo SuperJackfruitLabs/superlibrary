@@ -248,9 +248,9 @@ describe('text that is not valid UTF-8 is still scanned (PR 2 review)', () => {
 describe('an owner managing another person\'s item on a known board (plan P4)', () => {
   it('may upload its next version once the workspace knows the board; not before', async () => {
     const org = 'org_00000000000000000c03';
-    const owner = devHeaders('prn_000000000000000000c1', org);
+    const owner = devHeaders('prn_000000000000000000c1', org, 'owner');
     const member = devHeaders('prn_000000000000000000c2', org);
-    await SELF.fetch(`${API}/api/v1/me`, { headers: owner }); // first seen: the owner
+    await SELF.fetch(`${API}/api/v1/me`, { headers: owner });
     const made = await upload([{ path: 'a.md', body: 'one' }], { headers: member });
     expect(made.status).toBe(201);
     const BOARD = 'brd_00000000000000b3';

@@ -9,7 +9,7 @@ const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 describe('the organization plane, offline', () => {
   it('a valid token resolves the person, and verification makes no network call once the key set is warm', async () => {
     await withOrgPlane(async (calls) => {
-      const res = await me(bearer(await planeToken()));
+      const res = await me(bearer(await planeToken({ orgRole: 'owner' })));
       expect(res.status).toBe(200);
       const body = await res.json<{ principalId: string; org: string; role: string; workspaceId: string }>();
       expect(body).toMatchObject({ principalId: HUMAN, org: ORG, role: 'owner' });
@@ -99,25 +99,25 @@ describe('the organization plane, offline', () => {
     });
   });
 
-  it('the second person in a workspace is a member; another org is another workspace', async () => {
+  it('people in one org share a workspace; another org is another workspace', async () => {
     await withOrgPlane(async () => {
-      const a = await (await me(bearer(await planeToken({ org: 'org_00000000000000000c03' })))).json<{ workspaceId: string; role: string }>();
-      const b = await (await me(bearer(await planeToken({ sub: HUMAN_2, org: 'org_00000000000000000c03' })))).json<{ workspaceId: string; role: string }>();
+      const a = await (await me(bearer(await planeToken({ org: 'org_00000000000000000c03' })))).json<{ workspaceId: string }>();
+      const b = await (await me(bearer(await planeToken({ sub: HUMAN_2, org: 'org_00000000000000000c03' })))).json<{ workspaceId: string }>();
       const c = await (await me(bearer(await planeToken({ org: OTHER_ORG })))).json<{ workspaceId: string }>();
-      expect(a.role).toBe('owner');
-      expect(b).toMatchObject({ workspaceId: a.workspaceId, role: 'member' });
+      expect(b.workspaceId).toBe(a.workspaceId);
       expect(c.workspaceId).not.toBe(a.workspaceId);
     });
   });
 
-  it('concurrent first sight makes one workspace and one owner', async () => {
+  it('concurrent first sight makes one workspace, and nobody an owner the token did not name', async () => {
     await withOrgPlane(async () => {
       const org = 'org_00000000000000000d04';
       const tokens = await Promise.all([HUMAN, HUMAN, HUMAN_2, HUMAN_2].map((sub) => planeToken({ sub, org })));
-      const results = await Promise.all(tokens.map((t) => me(bearer(t)).then((r) => r.json<{ workspaceId: string }>())));
+      const results = await Promise.all(tokens.map((t) => me(bearer(t)).then((r) => r.json<{ workspaceId: string; role: string }>())));
       expect(new Set(results.map((r) => r.workspaceId)).size).toBe(1);
-      const owners = await env.DB.prepare(`SELECT COUNT(*) AS n FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE w.external_id = ? AND m.role = 'owner'`).bind(org).first<{ n: number }>();
-      expect(owners?.n).toBe(1);
+      expect(results.map((r) => r.role)).toEqual(['member', 'member', 'member', 'member']);
+      const rows = await env.DB.prepare(`SELECT m.role FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE w.external_id = ?`).bind(org).all<{ role: string }>();
+      expect(rows.results.map((r) => r.role)).toEqual(['member', 'member']);
     });
   });
 

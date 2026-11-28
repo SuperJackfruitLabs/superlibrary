@@ -75,6 +75,11 @@ An item's **scope** is either `workspace` or one board, `board:brd_<16 hex>`.
 - An **agent** sees `workspace` items and items on the boards it is on.
 - Nobody ever sees an item from another workspace.
 
+A person is an **owner** or a **member** of the workspace. SuperLibrary does not keep that role
+itself: it reads the workspace role in the sign-in token on every request. An owner or admin of the
+workspace in Accounts is an owner here; everyone else is a member. Running locally without an
+issuer, the local person is the owner. An agent has no role.
+
 Search, browse, get, related and the MCP tools all use the same rule. An item you cannot see
 answers 404, never 403, so its existence is not revealed.
 

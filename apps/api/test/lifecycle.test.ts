@@ -40,9 +40,8 @@ describe('revocation is immediate', () => {
   });
 
   it('only the uploader or an owner may revoke', async () => {
-    // A fresh workspace, so who is owner does not depend on test order: the first person seen is.
     const org = 'org_00000000000000000a77';
-    const owner = devHeaders('prn_000000000000000000b1', org);
+    const owner = devHeaders('prn_000000000000000000b1', org, 'owner');
     const uploader = devHeaders('prn_000000000000000000b2', org);
     const stranger = devHeaders('prn_000000000000000000b3', org);
     await SELF.fetch(`${API}/api/v1/me`, { headers: owner });
@@ -230,7 +229,7 @@ describe('widening scope (spec §4: a person’s act, audited)', () => {
 
   it('an owner may widen a member’s workspace-visible item; a revoked item is gone', async () => {
     const org = 'org_00000000000000000a78';
-    const owner = devHeaders('prn_000000000000000000c1', org);
+    const owner = devHeaders('prn_000000000000000000c1', org, 'owner');
     const member = devHeaders('prn_000000000000000000c2', org);
     await SELF.fetch(`${API}/api/v1/me`, { headers: owner });
     const r = await upload([{ path: 'a.md', body: '# owner widens' }], { headers: member });

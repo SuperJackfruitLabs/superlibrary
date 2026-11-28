@@ -7,6 +7,14 @@ v0.0.5 predate this file: their notes are on the GitHub releases.
 
 ## Unreleased
 
+- **Who is a workspace owner now comes from Accounts, on every request.** SuperLibrary reads the
+  workspace role in the sign-in token: an Accounts owner or admin is an owner here, everyone else
+  a member. Before, the first person to open SuperLibrary in a workspace became its owner and
+  nothing could change that. Anyone who was an owner only by arriving first is a member from
+  their next request, and a role changed in Accounts takes effect as soon as the token is
+  refreshed (within five minutes). Agents are unaffected. Running locally with no issuer, the
+  local person is the owner.
+
 ## v0.0.7 — 2026-11-24
 
 - Treaty 0.0.20, whose `api.v1` `ItemSummary` describes ingested work records

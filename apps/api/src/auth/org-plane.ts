@@ -42,7 +42,7 @@ export function orgPlaneMode(env: Pick<Env, 'ORG_PLANE_ISSUER' | 'ORG_PLANE_JWKS
 }
 
 /** What the caller rules read. A verified token carries every claim; dev auth makes only these. */
-export type OrgPlaneClaims = Pick<AccessTokenClaims, 'sub' | 'principalKind' | 'org' | 'ent' | 'act' | 'amr' | 'scope'>;
+export type OrgPlaneClaims = Pick<AccessTokenClaims, 'sub' | 'principalKind' | 'org' | 'orgRole' | 'ent' | 'act' | 'amr' | 'scope'>;
 
 /**
  * One key-set cache per JWKS URL for the isolate's life: treaty's, with its rules (3 s timeout,

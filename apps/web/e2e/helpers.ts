@@ -149,7 +149,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** The dev person's workspace (on a fresh run, the dev person is its owner: the first person seen). */
+/** The dev person's workspace (with no issuer, the dev person is its owner). */
 export async function devWorkspace(request: APIRequestContext): Promise<string> {
   const res = await request.get(`${API}/api/v1/me`, { headers: DEV });
   return ((await res.json()) as { workspaceId: string }).workspaceId;
