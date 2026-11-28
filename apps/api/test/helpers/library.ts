@@ -7,7 +7,7 @@ import { seedRecord } from './records';
 export const B1 = 'brd_00000000000000b1';
 export const B2 = 'brd_00000000000000b2';
 
-/** The dev person's workspace. The first person seen in a workspace is its owner. */
+/** The dev person's workspace. HUMAN is its owner, anyone else a member (devHeaders). */
 export async function workspaceOf(principal = HUMAN): Promise<string> {
   const res = await SELF.fetch(`${API}/api/v1/me`, { headers: devHeaders(principal) });
   return (await res.json<{ workspaceId: string }>()).workspaceId;

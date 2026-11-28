@@ -51,6 +51,6 @@ export interface Env {
   RETENTION_MODE: 'report' | 'enforce';
   /** Ed25519 private JWK as JSON (secret). */
   URL_SIGNING_PRIVATE_KEY?: string;
-  /** "true" accepts X-Dev-Principal / X-Dev-Org as a person. Never in wrangler.jsonc. */
+  /** "true" accepts X-Dev-Principal / X-Dev-Org as a person, an owner of that workspace unless X-Dev-Role is "member". Never in wrangler.jsonc. */
   DEV_AUTH?: string;
 }

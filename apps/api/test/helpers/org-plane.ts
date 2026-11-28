@@ -24,7 +24,7 @@ export function planeKeys() {
   return once;
 }
 
-/** A human in ORG entitled to superlibrary, `aud` as the array the OAuth provider issues. */
+/** A human in ORG entitled to superlibrary, `aud` as the array the OAuth provider issues. No `orgRole` unless `over` gives one: a member. */
 export async function planeToken(
   over: Record<string, unknown> = {},
   opts: { aud?: string | string[]; iss?: string; kid?: string; exp?: string; alg?: 'EdDSA' } = {},
@@ -68,7 +68,11 @@ export async function withOrgPlane<T>(fn: (calls: string[]) => Promise<T>): Prom
   }
 }
 
-/** DEV_AUTH headers (the suite runs with DEV_AUTH on, plane off). */
-export function devHeaders(principal = HUMAN, org = ORG): Record<string, string> {
-  return { 'X-Dev-Principal': principal, 'X-Dev-Org': org };
+/**
+ * DEV_AUTH headers (the suite runs with DEV_AUTH on, plane off). The API makes a dev person an
+ * owner unless `X-Dev-Role: member` says otherwise. The suite's cast: HUMAN owns the workspace
+ * and everyone else is a member, unless `role` says otherwise.
+ */
+export function devHeaders(principal = HUMAN, org = ORG, role: 'owner' | 'member' = principal === HUMAN ? 'owner' : 'member'): Record<string, string> {
+  return { 'X-Dev-Principal': principal, 'X-Dev-Org': org, 'X-Dev-Role': role };
 }

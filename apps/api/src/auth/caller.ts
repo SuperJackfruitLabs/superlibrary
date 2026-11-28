@@ -1,8 +1,8 @@
 /**
  * Who is calling: a person or an agent in an entitled workspace, or a refusal. The workspace is
- * created on first sight (issuer contract §2), a person joins it as owner if first, member
- * otherwise, and an agent never joins (plan P13) — one statement each, as Superpipeline's ensureOrgTenant/provisionOrgHuman do, so concurrent first
- * requests cannot make two workspaces or two owners.
+ * created on first sight (issuer contract §2) and an agent never joins (plan P13). A person's role
+ * is never decided here: it is the workspace role the issuer put in the verified token (`orgRole`),
+ * read on every request. Arriving first gives nobody anything.
  */
 import type { Env } from '../env';
 import { audit } from '../audit';
@@ -15,7 +15,7 @@ export interface Person {
   principalId: string;
   org: string;
   workspaceId: string;
-  role: 'owner' | 'member';
+  role: Role;
   /** Always null for an accepted person: a token with `act` (or amr `assertion`) is refused (R-H1). Kept so the type does not ripple. */
   act: string | null;
 }
@@ -33,6 +33,18 @@ export type Viewer = Person | AgentViewer;
 /** Who may open an upload session (`via` is the only field a source-trust check may key on): a person, or an agent through the hub only (plan P1). */
 export type Uploader = Person | (AgentViewer & { via: string; role: 'member' });
 
+export type Role = 'owner' | 'member';
+
+/**
+ * The token's workspace role as a Superlibrary role (issuer contract §2: `orgRole` is `owner`,
+ * `admin` or `member`, on human tokens only). An Accounts owner or admin is an owner here, as the
+ * other products treat both as workspace admins. A member, a missing claim and any other value are
+ * a member: never more than the issuer said.
+ */
+export function roleOf(orgRole: unknown): Role {
+  return orgRole === 'owner' || orgRole === 'admin' ? 'owner' : 'member';
+}
+
 const PRN = /^prn_[0-9a-f]{20}$/;
 const ORG = /^org_[0-9a-f]{20}$/;
 
@@ -48,31 +60,38 @@ function signInRequired(env: Env): Response {
 }
 
 /**
- * The workspace and the caller's role in it: one read when both exist (every request after the
+ * The workspace and the caller's membership row: one read when both exist (every request after the
  * first), else one batch that creates whichever is missing and reads the result. Each D1 round trip
  * crosses to the database's region, so a request pays one, not four.
+ *
+ * `role` is what the token says now, and it is the answer. The stored role is only a record of it:
+ * it is never read as authority, and a row that disagrees (a role changed at the issuer, or a row
+ * written when the first person to arrive was made owner) is overwritten.
  */
 const MEMBERSHIP = `SELECT w.id AS workspace_id, m.role FROM workspaces w JOIN members m ON m.workspace_id = w.id AND m.principal_id = ?3
   WHERE w.external_source = ?1 AND w.external_id = ?2`;
 
-export async function ensureMembership(db: D1Database, org: string, principalId: string): Promise<{ workspaceId: string; role: 'owner' | 'member' }> {
-  type Row = { workspace_id: string; role: 'owner' | 'member' };
+export async function ensureMembership(db: D1Database, org: string, principalId: string, role: Role): Promise<{ workspaceId: string; role: Role }> {
+  type Row = { workspace_id: string; role: Role };
   const known = await db.prepare(MEMBERSHIP).bind(ORG_PLANE_SOURCE, org, principalId).first<Row>();
-  if (known) return { workspaceId: known.workspace_id, role: known.role };
+  if (known) {
+    if (known.role !== role) {
+      await db.prepare(`UPDATE members SET role = ?3 WHERE workspace_id = ?1 AND principal_id = ?2`).bind(known.workspace_id, principalId, role).run();
+    }
+    return { workspaceId: known.workspace_id, role };
+  }
   const [, , read] = await db.batch<Row>([
     db.prepare(`INSERT OR IGNORE INTO workspaces (id, external_source, external_id) VALUES (?, ?, ?)`).bind(newId('wsp'), ORG_PLANE_SOURCE, org),
-    // First member is the owner, everyone after a member: decided inside the statement, so two
-    // concurrent first requests cannot make two owners.
     db.prepare(
-      `INSERT OR IGNORE INTO members (workspace_id, principal_id, role)
-       SELECT w.id, ?3, CASE WHEN EXISTS (SELECT 1 FROM members WHERE workspace_id = w.id) THEN 'member' ELSE 'owner' END
-       FROM workspaces w WHERE w.external_source = ?1 AND w.external_id = ?2`,
-    ).bind(ORG_PLANE_SOURCE, org, principalId),
+      `INSERT INTO members (workspace_id, principal_id, role)
+       SELECT w.id, ?3, ?4 FROM workspaces w WHERE w.external_source = ?1 AND w.external_id = ?2
+       ON CONFLICT (workspace_id, principal_id) DO UPDATE SET role = excluded.role`,
+    ).bind(ORG_PLANE_SOURCE, org, principalId, role),
     db.prepare(MEMBERSHIP).bind(ORG_PLANE_SOURCE, org, principalId),
   ]);
   const row = read?.results[0];
   if (!row) throw new Error('first sight could not record the workspace membership');
-  return { workspaceId: row.workspace_id, role: row.role };
+  return { workspaceId: row.workspace_id, role };
 }
 
 async function claimsOf(request: Request, env: Env): Promise<OrgPlaneClaims | Response> {
@@ -83,7 +102,10 @@ async function claimsOf(request: Request, env: Env): Promise<OrgPlaneClaims | Re
     const sub = request.headers.get('X-Dev-Principal') ?? '';
     const org = request.headers.get('X-Dev-Org') ?? '';
     if (!PRN.test(sub) || !ORG.test(org)) return signInRequired(env);
-    return { sub, org, principalKind: 'human', ent: [ORG_PLANE_PRODUCT] };
+    // With no issuer there is nobody to say otherwise: the local person owns their workspace.
+    // `X-Dev-Role: member` is the only way to be less, for trying what a member sees.
+    const orgRole = request.headers.get('X-Dev-Role') === 'member' ? 'member' : 'owner';
+    return { sub, org, principalKind: 'human', orgRole, ent: [ORG_PLANE_PRODUCT] };
   }
   const token = bearerOf(request);
   if (!token || token.split('.').length !== 3) return signInRequired(env);
@@ -146,7 +168,8 @@ function notEnabled(env: Env, request: Request, claims: OrgPlaneClaims, carries:
   return carries ? refusal(env, request, claims.sub, 'product not enabled', res) : res;
 }
 
-type Resolved = { kind: 'human' | 'agent'; principalId: string; org: string; act: string | null; via: string | null };
+/** `role` is the token's workspace role for a person; an agent's is `member` and is never read (agents never join). */
+type Resolved = { kind: 'human' | 'agent'; principalId: string; org: string; role: Role; act: string | null; via: string | null };
 
 /**
  * The hub acting for an agent (plan P1 with the operator's guards): the hub names the agent and
@@ -169,7 +192,7 @@ async function agentThroughHub(request: Request, env: Env, svc: OrgPlaneClaims, 
   if (claims.org !== svc.org) return refuse('the agent proof is for another workspace');
   if (claims.act?.sub !== hub) return refuse('the agent proof was not minted for the hub');
   if (!claims.ent.includes(ORG_PLANE_PRODUCT)) return refuse('the agent is not entitled to Superlibrary');
-  return { kind: 'agent', principalId: who, org: svc.org, act: svc.sub, via: svc.sub };
+  return { kind: 'agent', principalId: who, org: svc.org, role: 'member', act: svc.sub, via: svc.sub };
 }
 
 /**
@@ -197,11 +220,12 @@ async function principalOf(request: Request, env: Env): Promise<Resolved | Respo
   if (claims.principalKind === 'human' && (claims.act !== undefined || (Array.isArray(claims.amr) && claims.amr.includes('assertion')))) {
     return refusal(env, request, claims.sub, 'delegated_person', error(403, 'principal_not_supported', { detail: DELEGATED_PERSON }), act);
   }
-  return { kind: claims.principalKind, principalId: claims.sub, org: claims.org, act, via: null };
+  const role = claims.principalKind === 'human' ? roleOf(claims.orgRole) : 'member';
+  return { kind: claims.principalKind, principalId: claims.sub, org: claims.org, role, act, via: null };
 }
 
 async function asPerson(env: Env, r: Resolved): Promise<Person> {
-  const { workspaceId, role } = await ensureMembership(env.DB, r.org, r.principalId);
+  const { workspaceId, role } = await ensureMembership(env.DB, r.org, r.principalId, r.role);
   return { kind: 'human', principalId: r.principalId, org: r.org, workspaceId, role, act: r.act };
 }
 

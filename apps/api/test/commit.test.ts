@@ -266,7 +266,7 @@ describe('PR 2 review: versions only on items the caller manages, live, and whos
 
   it('an owner cannot add a version to another person’s board item they cannot see (404); a workspace item is fine', async () => {
     const org = 'org_00000000000000000c71';
-    const owner = devHeaders('prn_000000000000000000d1', org);
+    const owner = devHeaders('prn_000000000000000000d1', org, 'owner');
     const member = devHeaders('prn_000000000000000000d2', org);
     await SELF.fetch(`${API}/api/v1/me`, { headers: owner });
     const board = await upload([{ path: 'a.txt', body: 'board-only' }], { headers: member, scope: 'board:brd_00000000000000b1' });
