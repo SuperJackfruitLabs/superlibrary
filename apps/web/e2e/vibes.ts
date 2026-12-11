@@ -17,8 +17,14 @@ export async function useAppearance(context: BrowserContext, vibe: VibeName, the
 export async function waitForScreen(page: Page) {
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"], [data-skeleton]')).toHaveCount(0, { timeout: 15_000 });
+  // A font starts downloading only when laid-out text first uses it, so text that arrived with the
+  // last skeleton can start a load after fonts.ready has resolved. Lay out, then wait for every load
+  // that started, until none is loading.
   await page.evaluate(async () => {
-    await document.fonts.ready;
+    do {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await document.fonts.ready;
+    } while (document.fonts.status !== 'loaded');
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
 }
