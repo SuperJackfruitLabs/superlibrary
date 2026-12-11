@@ -22,6 +22,15 @@ test('main deploys staging only, never production', () => {
   assert.match(ci['deploy-staging'], /github\.ref == 'refs\/heads\/main'/);
 });
 
+test('on the forge only pull requests run CI; deploys and uploads stay on GitHub', () => {
+  const forgeOrPr = "github.server_url == 'https://github.com' || github.event_name == 'pull_request'";
+  assert.ok(ci.changes.includes(`if: ${forgeOrPr}`));
+  assert.ok(ci.check.includes(`if: \${{ !cancelled() && (${forgeOrPr}) }}`));
+  assert.match(ci['deploy-staging'], /github\.server_url == 'https:\/\/github\.com'/);
+  for (const m of read('ci.yml').matchAll(/- if: (.*)\n\s+uses: actions\/upload-artifact/g)) assert.match(m[1], /github\.server_url == 'https:\/\/github\.com'/);
+  assert.match(jobs(read('sites.yml')).deploy, /if: github\.server_url == 'https:\/\/github\.com' && github\.ref == 'refs\/heads\/main'/);
+});
+
 test('the job names production gates on still exist in ci.yml', () => {
   assert.ok(ci.test && ci.e2e);
 });
@@ -29,11 +38,12 @@ test('the job names production gates on still exist in ci.yml', () => {
 test('the app jobs skip only on a landing- or docs-only change, as ci.yml plans it', () => {
   const plan = ci.changes;
   assert.ok(plan, 'the changes job is gone');
-  assert.match(plan, /dorny\/paths-filter@[0-9a-f]{40}/);
-  assert.match(plan, /predicate-quantifier: every/);
-  assert.match(plan, /- '\*\*'\n\s+- '!landing\/\*\*'\n\s+- '!docs-site\/\*\*'/);
+  // From the clone, not an action: app is any path outside landing/ and docs-site/, and a diff
+  // that cannot be read runs everything.
+  assert.match(plan, /app=\$\(printf '%s\\n' "\$files" \| grep -qvE '\^\(landing\|docs-site\)\/'/);
+  assert.match(plan, /else\n\s+app=true; workflows=true; landing=true; docs=true\n/);
   // the workflows themselves, and every trigger other than push and pull_request, run it all
-  assert.match(plan, /- '\.github\/\*\*'/);
+  assert.match(plan, /workflows=\$\(has '\^\\\.github\/'\)/);
   assert.match(plan, /case "\$EVENT" in push\|pull_request\) ;; \*\) app=true ;; esac/);
   for (const n of ['test', 'e2e']) assert.match(ci[n], /needs: \[changes\]\n\s+if: needs\.changes\.outputs\.app == 'true'/, n);
   assert.match(ci.landing, /if: needs\.changes\.outputs\.landing == 'true'/);
