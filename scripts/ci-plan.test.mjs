@@ -369,9 +369,9 @@ void describe('the workflow keeps its contract', () => {
     }
   });
 
-  void test('check runs unless cancelled and judges every planned job', () => {
+  void test('check runs unless cancelled (on the forge, for pull requests only) and judges every planned job', () => {
     const body = job('check');
-    assert.ok(body.includes(`    needs: [changes, ${Object.keys(JOBS).join(', ')}]\n    if: \${{ !cancelled() }}\n`));
+    assert.ok(body.includes(`    needs: [changes, ${Object.keys(JOBS).join(', ')}]\n    if: \${{ !cancelled() && (github.server_url == 'https://github.com' || github.event_name == 'pull_request') }}\n`));
     assert.ok(body.includes('run: node scripts/ci-plan.mjs aggregate'));
   });
 
