@@ -14,6 +14,9 @@ v0.0.5 predate this file: their notes are on the GitHub releases.
   their next request, and a role changed in Accounts takes effect as soon as the token is
   refreshed (within five minutes). Agents are unaffected. Running locally with no issuer, the
   local person is the owner.
+- **Development moved to the workspace forge.** Pull requests and their checks run there; `main`
+  and release tags are published to GitHub, which still deploys staging, the public sites and
+  production. Nothing changes for people using SuperLibrary.
 
 ## v0.0.7 — 2026-11-24
 
