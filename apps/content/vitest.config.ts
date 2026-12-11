@@ -10,6 +10,10 @@ const w = JSON.parse(
     .replace(/,(\s*[}\]])/g, '$1'),
 ) as { main: string; compatibility_date: string; r2_buckets: { binding: string }[]; assets: { directory: string; binding: string; run_worker_first: boolean } };
 
+// CI runners are shared and slower than a laptop: slow Workers-pool tests crossed vitest's
+// 5 s default on the forge (apps/api). Locally the defaults stay.
+const ciTimeouts = process.env.CI ? { testTimeout: 20_000, hookTimeout: 30_000 } : {};
+
 export default defineConfig({
   plugins: [
     cloudflareTest({
@@ -22,5 +26,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['test/**/*.test.ts'] },
+  test: { include: ['test/**/*.test.ts'], ...ciTimeouts },
 });

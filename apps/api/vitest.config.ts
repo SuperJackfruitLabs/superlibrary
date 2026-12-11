@@ -19,6 +19,10 @@ const w = JSON.parse(
     .replace(/,(\s*[}\]])/g, '$1'),
 ) as Wrangler;
 
+// CI runners are shared and slower than a laptop: the Workers pool's slow tests (a 500-file batch,
+// sixty seeded search candidates) crossed vitest's 5 s default on the forge. Locally the defaults stay.
+const ciTimeouts = process.env.CI ? { testTimeout: 20_000, hookTimeout: 30_000 } : {};
+
 // Superpipeline's shape (apps/api/vitest.config.ts): the Workers runtime from our wrangler config,
 // with dev auth opted in here only and the plane off unless a test turns it on.
 export default defineConfig(async () => {
@@ -68,6 +72,6 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { include: ['test/**/*.test.ts'], setupFiles: ['./test/setup.ts'] },
+    test: { include: ['test/**/*.test.ts'], setupFiles: ['./test/setup.ts'], ...ciTimeouts },
   };
 });
